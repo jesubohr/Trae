@@ -17,10 +17,10 @@ pub fn icon(name: &'static str, size: f32, color: u32) -> impl IntoElement {
         .text_color(rgb(color))
 }
 
-/// The full-color app logo. A bare "logo.svg" would parse as a URI, so the
+/// The full-color app logo. A bare "logo.png" would parse as a URI, so the
 /// source names the embedded resource explicitly.
 pub fn logo(size: f32) -> impl IntoElement {
-    img(ImageSource::Resource(Resource::Embedded("logo.svg".into())))
+    img(ImageSource::Resource(Resource::Embedded("logo.png".into())))
         .size(px(size))
         .flex_none()
 }

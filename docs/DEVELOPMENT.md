@@ -1,6 +1,6 @@
 # Development
 
-Cadence is a native Rust app built with [GPUI](https://www.gpui.rs). It runs the official `yt-dlp` executable for all downloading. GPUI is pre-1.0 and its Windows support is young, so the version is pinned (`=0.2.2` in `Cargo.toml`).
+Trae is a native Rust app built with [GPUI](https://www.gpui.rs). It runs the official `yt-dlp` executable for all downloading. GPUI is pre-1.0 and its Windows support is young, so the version is pinned (`=0.2.2` in `Cargo.toml`).
 
 ## Requirements
 
@@ -16,14 +16,14 @@ Cadence is a native Rust app built with [GPUI](https://www.gpui.rs). It runs the
 cargo run --release
 ```
 
-Cadence needs **yt-dlp**, **FFmpeg**, **FFprobe** and **Deno**. Deno runs the JavaScript challenges that YouTube requires. If a tool is missing, the window shows a banner with the names and a "Check again" button. Install the tools, then press the button. No restart is needed.
+Trae needs **yt-dlp**, **FFmpeg**, **FFprobe** and **Deno**. Deno runs the JavaScript challenges that YouTube requires. If a tool is missing, the window shows a banner with the names and a "Check again" button. Install the tools, then press the button. No restart is needed.
 
-### Where Cadence looks for tools
+### Where Trae looks for tools
 
 In this order, per tool:
 
 1. The folder in the `CADENCE_TOOLS_DIR` environment variable
-2. `tools\` next to `Cadence.exe`
+2. `tools\` next to `Trae.exe`
 3. `%LOCALAPPDATA%\Cadence\tools`
 4. `PATH`
 
@@ -63,18 +63,18 @@ The `CI` workflow runs the first three commands on every push to `main` and on e
 
 This builds the release executable and writes the package. The package has no tools in it. It has `Install-Tools.cmd` and `scripts\` (the setup script and `deps.json`), so the user downloads the verified tools on their own PC. It writes:
 
-- `dist\Cadence\` with `Cadence.exe`, `Install-Tools.cmd`, `scripts\`, `README.md`, `LICENSE`, `NOTICE.txt` and `RUST_DEPENDENCIES.txt`
-- `dist\Cadence-<version>-win64.zip`
-- `dist\Cadence-<version>-win64.zip.sha256`
-- `dist\Cadence-<version>-win64-setup.exe`, built from `scripts\installer.iss`, and its `.sha256` file
+- `dist\Trae\` with `Trae.exe`, `Install-Tools.cmd`, `scripts\`, `README.md`, `LICENSE`, `NOTICE.txt` and `RUST_DEPENDENCIES.txt`
+- `dist\Trae-<version>-win64.zip`
+- `dist\Trae-<version>-win64.zip.sha256`
+- `dist\Trae-<version>-win64-setup.exe`, built from `scripts\installer.iss`, and its `.sha256` file
 
 Use `-SkipInstaller` to build only the folder and the zip.
 
 ### The installer
 
-`scripts\installer.iss` installs the package folder for the current user into `%LOCALAPPDATA%\Programs\Cadence`. It needs no administrator rights. It adds Start menu shortcuts (Cadence and Install tools), an optional desktop shortcut and an entry in Settings > Apps. After the files are copied, it runs `scripts\setup-deps.ps1 -Tools <names>` to download the tools into `%LOCALAPPDATA%\Cadence	ools`. The task page has one checkbox per tool with its pinned version, and only the selected tools are downloaded. Setup asks to close a running Cadence. The uninstaller removes the program files and asks whether to delete `%LOCALAPPDATA%\Cadence` (settings, queue, tools). A silent uninstall keeps that folder.
+`scripts\installer.iss` installs the package folder for the current user into `%LOCALAPPDATA%\Programs\Trae`. It needs no administrator rights. It adds Start menu shortcuts (Trae and Install tools), an optional desktop shortcut and an entry in Settings > Apps. After the files are copied, it runs `scripts\setup-deps.ps1 -Tools <names>` to download the tools into `%LOCALAPPDATA%\Cadence	ools`. The task page has one checkbox per tool with its pinned version, and only the selected tools are downloaded. Setup asks to close a running Trae. The uninstaller removes the program files and asks whether to delete `%LOCALAPPDATA%\Cadence` (settings, queue, tools). A silent uninstall keeps that folder.
 
-Test it without the wizard: `Cadence-<version>-win64-setup.exe /VERYSILENT /DIR=<folder>`, then run `unins000.exe /VERYSILENT` in that folder.
+Test it without the wizard: `Trae-<version>-win64-setup.exe /VERYSILENT /DIR=<folder>`, then run `unins000.exe /VERYSILENT` in that folder.
 
 `dist\` is ignored by git.
 
@@ -90,7 +90,7 @@ The workflow stops when the tag does not match the version in `Cargo.toml`, or w
 
 ## Licenses of bundled tools
 
-Cadence does not redistribute yt-dlp, FFmpeg, FFprobe or Deno. `Install-Tools.cmd` downloads them from the upstream projects on the user's PC. `scripts/package.ps1` writes `NOTICE.txt` from `scripts/deps.json`. Cadence's own code stays MIT, and it starts the tools as separate processes.
+Trae does not redistribute yt-dlp, FFmpeg, FFprobe or Deno. `Install-Tools.cmd` downloads them from the upstream projects on the user's PC. `scripts/package.ps1` writes `NOTICE.txt` from `scripts/deps.json`. Trae's own code stays MIT, and it starts the tools as separate processes.
 
 Why the tools are not in the zip: yt-dlp and the gyan.dev FFmpeg build are GPL-3.0. Shipping them means that this project must host their exact corresponding source. gyan.dev publishes only the FFmpeg commit of a build. The build has about 35 external libraries (x264, x265, libvpx and others), and their exact versions and build scripts are not published as a source package. Upstream does not offer a source package that matches the binary, so this project cannot host one. Do not add GPL binaries to the zip unless you can host the exact source for them with the release.
 
@@ -113,13 +113,13 @@ src/
 
 **Threads.** The UI thread never blocks on I/O. Searches, thumbnails, tool checks and config saves run on gpui's background executor. Each download has its own worker thread. A small writer thread saves `queue.json`. The queue wakes the UI through a one-slot channel, so bursts of progress updates collapse into one redraw.
 
-**Processes.** Arguments go to `CreateProcess` as an argument list. There is no shell, so titles and URLs cannot inject commands. Stdout and stderr are read on separate threads until the process ends, so a chatty child cannot fill a pipe and hang. Every child joins a Windows job object with kill-on-close. Cancel terminates the job, which ends yt-dlp, its helper process and FFmpeg together. If Cadence itself is killed, Windows ends the same tree.
+**Processes.** Arguments go to `CreateProcess` as an argument list. There is no shell, so titles and URLs cannot inject commands. Stdout and stderr are read on separate threads until the process ends, so a chatty child cannot fill a pipe and hang. Every child joins a Windows job object with kill-on-close. Cancel terminates the job, which ends yt-dlp, its helper process and FFmpeg together. If Trae itself is killed, Windows ends the same tree.
 
-**Progress.** yt-dlp prints structured lines (`--progress-template` with `%(progress)j`). Cadence maps the byte counts of each stream to one steady bar. States are Queued, Downloading, Converting (any post-processing step such as audio extraction or merging), Completed, Failed and Cancelled. Failures show the last `ERROR` line from yt-dlp. A cancelled or failed job deletes its own work folder and nothing else.
+**Progress.** yt-dlp prints structured lines (`--progress-template` with `%(progress)j`). Trae maps the byte counts of each stream to one steady bar. States are Queued, Downloading, Converting (any post-processing step such as audio extraction or merging), Completed, Failed and Cancelled. Failures show the last `ERROR` line from yt-dlp. A cancelled or failed job deletes its own work folder and nothing else.
 
 **File names.** The target path is chosen when a job starts, after sanitizing the title for Windows and checking the disk and the other running jobs.
 
-**Work folders.** Each job runs yt-dlp in its own new folder, `.cadence-part-<process>-<number>`, inside the destination folder. All yt-dlp files go there: partial streams, thumbnails and the converted result. Two jobs with the same title, such as an MP3 and an MP4, never share a file. When yt-dlp succeeds, Cadence moves the result to the target path with `MoveFileExW` and no replace flag. If a file with that name exists, or appears while the job runs, Cadence writes `Name (1).mp3` and so on. It never overwrites a file. Then Cadence deletes the work folder. Success, failure and cancel all delete only that folder, and no file outside it is touched. The work folder is on the same volume as the result, so the move is a rename.
+**Work folders.** Each job runs yt-dlp in its own new folder, `.cadence-part-<process>-<number>`, inside the destination folder. All yt-dlp files go there: partial streams, thumbnails and the converted result. Two jobs with the same title, such as an MP3 and an MP4, never share a file. When yt-dlp succeeds, Trae moves the result to the target path with `MoveFileExW` and no replace flag. If a file with that name exists, or appears while the job runs, Trae writes `Name (1).mp3` and so on. It never overwrites a file. Then Trae deletes the work folder. Success, failure and cancel all delete only that folder, and no file outside it is touched. The work folder is on the same volume as the result, so the move is a rename.
 
 **Window.** gpui has no hide or always-on-top API, so `win.rs` calls `ShowWindow` and `SetWindowPos` with the native window handle. The close button hides the window when the tray icon exists. A second launch shows the running window and exits.
 

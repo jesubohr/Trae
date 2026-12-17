@@ -3,7 +3,7 @@
   Builds a release folder, a zip and a setup program in dist.
 
 .DESCRIPTION
-  Builds the release executable and writes the package: Cadence.exe, the tool
+  Builds the release executable and writes the package: Trae.exe, the tool
   install script with its pinned manifest, and the license notices. The package
   does not contain yt-dlp, FFmpeg, FFprobe or Deno. Install-Tools.cmd downloads
   them from the upstream projects and checks the pinned SHA-256 of each file.
@@ -26,7 +26,7 @@ $ErrorActionPreference = 'Stop'
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $dist = Join-Path $root 'dist'
-$stage = Join-Path $dist 'Cadence'
+$stage = Join-Path $dist 'Trae'
 
 Push-Location $root
 try {
@@ -41,14 +41,14 @@ try {
 
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
     New-Item -ItemType Directory -Force -Path (Join-Path $stage 'scripts') | Out-Null
-    Copy-Item -LiteralPath $exe -Destination (Join-Path $stage 'Cadence.exe')
+    Copy-Item -LiteralPath $exe -Destination (Join-Path $stage 'Trae.exe')
     Copy-Item -LiteralPath 'README.md', 'LICENSE' -Destination $stage
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'setup-deps.ps1'), (Join-Path $PSScriptRoot 'deps.json') -Destination (Join-Path $stage 'scripts')
 
     $install = @(
         '@echo off',
         'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\setup-deps.ps1"',
-        'if errorlevel 1 (echo. & echo The tool install failed. Read the message above.) else (echo. & echo Done. Start Cadence.exe.)',
+        'if errorlevel 1 (echo. & echo The tool install failed. Read the message above.) else (echo. & echo Done. Start Trae.exe.)',
         'pause'
     )
     Set-Content -LiteralPath (Join-Path $stage 'Install-Tools.cmd') -Value $install -Encoding ASCII
@@ -61,13 +61,13 @@ try {
         'ffmpeg' = 'GPL-3.0 build by gyan.dev. Source: https://github.com/FFmpeg/FFmpeg and the libraries listed at https://www.gyan.dev/ffmpeg/builds/'
     }
     $lines = @(
-        'Cadence is MIT licensed. See LICENSE.',
-        'The Rust libraries inside Cadence.exe are listed in RUST_DEPENDENCIES.txt.',
+        'Trae is MIT licensed. See LICENSE.',
+        'The Rust libraries inside Trae.exe are listed in RUST_DEPENDENCIES.txt.',
         '',
         'This package does not contain yt-dlp, FFmpeg, FFprobe or Deno.',
         'Install-Tools.cmd downloads them on your PC from the upstream projects below.',
         'The download is checked against the SHA-256 pinned in scripts\deps.json.',
-        'Cadence starts these programs as separate processes and does not change them.',
+        'Trae starts these programs as separate processes and does not change them.',
         'Each program stays under its own license and is distributed by its own project.',
         ''
     )
@@ -85,10 +85,10 @@ try {
         Where-Object { $_ -notmatch '^cadence ' } | Sort-Object -Unique
     Set-Content -LiteralPath (Join-Path $stage 'RUST_DEPENDENCIES.txt') -Value (@('name version | license | repository', '') + $crates) -Encoding ASCII
 
-    $zip = Join-Path $dist "Cadence-$version-win64.zip"
+    $zip = Join-Path $dist "Trae-$version-win64.zip"
     if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
     # tar writes zip entries with forward slashes. Windows PowerShell 5.1 writes backslashes.
-    & (Join-Path $env:SystemRoot 'System32\tar.exe') -a -c -f $zip -C $dist 'Cadence'
+    & (Join-Path $env:SystemRoot 'System32\tar.exe') -a -c -f $zip -C $dist 'Trae'
     if ($LASTEXITCODE -ne 0) { throw 'tar failed' }
 
     $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
@@ -110,7 +110,7 @@ try {
             (Join-Path $PSScriptRoot 'installer.iss')
         if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' }
 
-        $installer = Join-Path $dist "Cadence-$version-win64-setup.exe"
+        $installer = Join-Path $dist "Trae-$version-win64-setup.exe"
         $installerHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $installer).Hash.ToLowerInvariant()
         [IO.File]::WriteAllText("$installer.sha256", "$installerHash  $(Split-Path -Leaf $installer)`n")
     }

@@ -69,7 +69,7 @@ pub fn claim_single_instance() -> bool {
 /// Brings the window of the running instance to the front.
 pub fn show_running_instance() {
     unsafe {
-        if let Ok(hwnd) = FindWindowW(w!("Zed::Window"), w!("Cadence")) {
+        if let Ok(hwnd) = FindWindowW(w!("Zed::Window"), w!("Trae - Media Downloader")) {
             Handle(hwnd.0 as isize).restore();
         }
     }

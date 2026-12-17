@@ -50,9 +50,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" ./Cadence-* --clobber
+            gh release upload "$GITHUB_REF_NAME" ./Trae-* --clobber
           else
-            gh release create "$GITHUB_REF_NAME" ./Cadence-* \
-              --verify-tag --title "Cadence ${GITHUB_REF_NAME#v}" --generate-notes \
-              --notes "Download Cadence-<version>-win64-setup.exe and run it. The installer downloads yt-dlp, FFmpeg and Deno. To use Cadence without installing, download the zip, unzip it and run Install-Tools.cmd once. Check each download against its .sha256 file."
+            gh release create "$GITHUB_REF_NAME" ./Trae-* \
+              --verify-tag --title "Trae - Media Downloader ${GITHUB_REF_NAME#v}" --generate-notes \
+              --notes "Download Trae-<version>-win64-setup.exe and run it. The installer downloads yt-dlp, FFmpeg and Deno. To use Trae without installing, download the zip, unzip it and run Install-Tools.cmd once. Check each download against its .sha256 file."
           fi

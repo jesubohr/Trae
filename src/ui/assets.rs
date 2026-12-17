@@ -10,7 +10,7 @@ macro_rules! icons {
     ($($name:literal),* $(,)?) => {
         fn find(path: &str) -> Option<&'static [u8]> {
             match path {
-                "logo.svg" => Some(include_bytes!("../../assets/logo.svg")),
+                "logo.png" => Some(include_bytes!("../../assets/logo.png")),
                 $(concat!("icons/", $name, ".svg") => {
                     Some(include_bytes!(concat!("../../assets/icons/", $name, ".svg")))
                 })*

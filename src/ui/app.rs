@@ -413,7 +413,7 @@ impl Cadence {
                     .text_color(rgb(MUTED))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(logo(20.))
-                    .child("Cadence"),
+                    .child("Trae - Media Downloader"),
             )
             .child(
                 icon_button("pin", "pin", on_top)

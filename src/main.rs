@@ -65,12 +65,12 @@ fn main() {
                 cx,
             ))),
             titlebar: Some(TitlebarOptions {
-                title: Some("Cadence".into()),
+                title: Some("Trae - Media Downloader".into()),
                 appears_transparent: true,
                 traffic_light_position: None,
             }),
             window_min_size: Some(size(px(420.), px(520.))),
-            app_id: Some("Cadence".to_string()),
+            app_id: Some("Trae - Media Downloader".to_string()),
             ..Default::default()
         };
         cx.open_window(options, move |window, cx| {

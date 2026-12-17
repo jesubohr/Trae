@@ -15,7 +15,7 @@ pub struct Tray(#[allow(dead_code)] TrayIcon);
 /// Creates the tray icon. Call it on the main thread, where gpui runs the
 /// Windows message loop that the tray needs. Actions arrive on `actions`.
 pub fn create(actions: async_channel::Sender<TrayAction>) -> Result<Tray, String> {
-    let show = MenuItem::new("Show Cadence", true, None);
+    let show = MenuItem::new("Show Trae - Media Downloader", true, None);
     let quit = MenuItem::new("Quit", true, None);
     let menu = Menu::new();
     menu.append_items(&[&show, &quit])
@@ -27,7 +27,7 @@ pub fn create(actions: async_channel::Sender<TrayAction>) -> Result<Tray, String
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)
         .with_icon(image)
-        .with_tooltip("Cadence")
+        .with_tooltip("Trae - Media Downloader")
         .build()
         .map_err(|e| e.to_string())?;
 
