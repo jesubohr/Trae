@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::media::{Kind, DEFAULT_MP3_KBPS};
+use crate::media::{DEFAULT_MP3_KBPS, Kind};
 use crate::storage;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

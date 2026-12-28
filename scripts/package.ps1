@@ -42,7 +42,7 @@ try {
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
     New-Item -ItemType Directory -Force -Path (Join-Path $stage 'scripts') | Out-Null
     Copy-Item -LiteralPath $exe -Destination (Join-Path $stage 'Trae.exe')
-    Copy-Item -LiteralPath 'README.md', 'LICENSE' -Destination $stage
+    Copy-Item -LiteralPath 'README.md', 'LICENSE', 'src/ui/LICENSE-rune-ui', 'src/ui/LICENSE-LUCIDE.txt' -Destination $stage
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'setup-deps.ps1'), (Join-Path $PSScriptRoot 'deps.json') -Destination (Join-Path $stage 'scripts')
 
     $install = @(

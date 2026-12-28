@@ -4,8 +4,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 /// Folder for config, queue and caches. `CADENCE_DATA_DIR` overrides it.
 pub fn data_dir() -> PathBuf {

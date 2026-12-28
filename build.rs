@@ -12,7 +12,7 @@ fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let ico = manifest.join("assets").join("logo.ico");
 
-    // gpui loads the window icon and the tray loads its icon from resource id 1.
+    // The tray loads the application icon from resource 1.
     let rc_path = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("cadence.rc");
     let ico_text = ico.to_string_lossy().replace('\\', "/");
     fs::write(&rc_path, format!("1 ICON \"{ico_text}\"\n")).unwrap();

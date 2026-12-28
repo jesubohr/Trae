@@ -1,11 +1,11 @@
 # Development
 
-Trae is a native Rust app built with [GPUI](https://www.gpui.rs). It runs the official `yt-dlp` executable for all downloading. GPUI is pre-1.0 and its Windows support is young, so the version is pinned (`=0.2.2` in `Cargo.toml`).
+Trae uses [Rune](https://github.com/anomalyco/rune) and [rune-ui](https://github.com/NishantEC/rune-ui) 0.20.0. Keep Rune and rune-kit on the revision specified by rune-ui. The registry components and Slate theme live in `src/ui` with their licenses. The download engine uses the official yt-dlp executable.
 
 ## Requirements
 
 - Windows 10 or 11, x64.
-- Rust 1.90 or newer (tested with 1.93.1) with the MSVC toolchain. Install the Visual Studio Build Tools with the "Desktop development with C++" workload and a Windows SDK.
+- Rust 1.99.1 (pinned in `rust-toolchain.toml`) with the MSVC toolchain. Install the Visual Studio Build Tools with the "Desktop development with C++" workload and a Windows SDK.
 - Internet access for the first build and for the tool download.
 - [Inno Setup 6](https://jrsoftware.org/isinfo.php) to build the installer: `winget install JRSoftware.InnoSetup`.
 
@@ -42,6 +42,17 @@ FFprobe must sit in the same folder as FFmpeg.
 
 yt-dlp breaks when sites change, so update the pin from time to time. gyan.dev removes old FFmpeg builds. When the pinned FFmpeg URL returns 404, run `-UpdateManifest`.
 
+## Inspect the UI
+
+Use an empty data directory for snapshots so the preview cannot restart saved downloads. Close any running instance first. In a fresh PowerShell session, run
+
+```powershell
+$env:CADENCE_DATA_DIR = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+cargo run --features preview -- --snap "$env:TEMP\trae.png"
+```
+
+The normal build excludes Rune's developer tools. The app uses the Slate theme and copies the components from the rune-ui registry. Update the registry files, theme and pinned Git revisions together.
+
 ## Tests
 
 ```powershell
@@ -51,7 +62,7 @@ cargo test
 cargo test -- --ignored   # needs network: downloads one thumbnail
 ```
 
-The tests cover URL and search handling, yt-dlp arguments, JSON and progress parsing, file names and collisions, work folders (same-title MP3 and MP4 jobs, cancel, unrelated files with the same name prefix, files that appear during a download, parallel publishes to one name), tool lookup, config and queue persistence, the scheduler (two at a time, cancel, retry, duplicates), pipe draining with large output, and killing a process tree. The scheduler tests use a fake runner, so they need no network.
+The tests cover Rune navigation, background notifications, stale search results, URL and search handling, yt-dlp arguments, JSON and progress parsing, file names and collisions, work folders (same-title MP3 and MP4 jobs, cancel, unrelated files with the same name prefix, files that appear during a download, parallel publishes to one name), tool lookup, config and queue persistence, the scheduler (two at a time, cancel, retry, duplicates), pipe draining with large output, and killing a process tree. The scheduler tests use a fake runner, so they need no network.
 
 The `CI` workflow runs the first three commands on every push to `main` and on every pull request.
 
@@ -98,8 +109,8 @@ Why the tools are not in the zip: yt-dlp and the gyan.dev FFmpeg build are GPL-3
 
 ```
 src/
-  main.rs        window, tray and queue start-up
-  ui/            GPUI views: main view, text input, widgets, theme, icons
+  main.rs        single-instance guard and Rune entry point
+  ui/            Rune views, downloader state, event inbox and rune-ui components
   queue.rs       job model, scheduler (2 parallel), cancel, retry, persistence
   ytdlp.rs       yt-dlp arguments, JSON and progress parsing, download runner
   staging.rs     per-job work folders and the move that never replaces a file
@@ -111,7 +122,7 @@ src/
   tray.rs        tray icon and menu         win.rs      hide, restore, topmost, single instance
 ```
 
-**Threads.** The UI thread never blocks on I/O. Searches, thumbnails, tool checks and config saves run on gpui's background executor. Each download has its own worker thread. A small writer thread saves `queue.json`. The queue wakes the UI through a one-slot channel, so bursts of progress updates collapse into one redraw.
+**Threads.** The UI thread never blocks on I/O. Searches, thumbnails, tool checks and config saves run on worker threads. Each download has its own worker thread. A small writer thread saves `queue.json`. The queue wakes the UI through a one-slot channel, so bursts of progress updates collapse into one redraw.
 
 **Processes.** Arguments go to `CreateProcess` as an argument list. There is no shell, so titles and URLs cannot inject commands. Stdout and stderr are read on separate threads until the process ends, so a chatty child cannot fill a pipe and hang. Every child joins a Windows job object with kill-on-close. Cancel terminates the job, which ends yt-dlp, its helper process and FFmpeg together. If Trae itself is killed, Windows ends the same tree.
 
@@ -121,7 +132,7 @@ src/
 
 **Work folders.** Each job runs yt-dlp in its own new folder, `.cadence-part-<process>-<number>`, inside the destination folder. All yt-dlp files go there: partial streams, thumbnails and the converted result. Two jobs with the same title, such as an MP3 and an MP4, never share a file. When yt-dlp succeeds, Trae moves the result to the target path with `MoveFileExW` and no replace flag. If a file with that name exists, or appears while the job runs, Trae writes `Name (1).mp3` and so on. It never overwrites a file. Then Trae deletes the work folder. Success, failure and cancel all delete only that folder, and no file outside it is touched. The work folder is on the same volume as the result, so the move is a rename.
 
-**Window.** gpui has no hide or always-on-top API, so `win.rs` calls `ShowWindow` and `SetWindowPos` with the native window handle. The close button hides the window when the tray icon exists. A second launch shows the running window and exits.
+**Window.** `win.rs` calls `ShowWindow` and `SetWindowPos` with the native window handle. The close button hides the window when the tray icon exists. A second launch shows the running window and exits.
 
 ## Data
 

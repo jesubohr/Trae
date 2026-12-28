@@ -1,8 +1,8 @@
 //! System tray icon with a Show and Quit menu.
 
-use tray_icon::menu::{Menu, MenuEvent, MenuItem};
-use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use rune::{TrayEvent, TrayIcon, TrayItem, TraySpec};
 
+/// Actions that the tray sends to the app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayAction {
     Show,
@@ -10,54 +10,41 @@ pub enum TrayAction {
 }
 
 /// Keep this value alive. Dropping it removes the icon.
-pub struct Tray(#[allow(dead_code)] TrayIcon);
+pub struct Tray(#[allow(dead_code)] rune::Tray);
 
-/// Creates the tray icon. Call it on the main thread, where gpui runs the
-/// Windows message loop that the tray needs. Actions arrive on `actions`.
+/// Creates the tray icon. Rune runs the tray on its own thread. Actions arrive
+/// on `actions`.
 pub fn create(actions: async_channel::Sender<TrayAction>) -> Result<Tray, String> {
-    let show = MenuItem::new("Show Trae - Media Downloader", true, None);
-    let quit = MenuItem::new("Quit", true, None);
-    let menu = Menu::new();
-    menu.append_items(&[&show, &quit])
-        .map_err(|e| e.to_string())?;
+    let spec = TraySpec::new(
+        "com.cadence.media-downloader",
+        "Trae - Media Downloader",
+        icon()?,
+    )
+    .tooltip("Trae - Media Downloader")
+    .menu(vec![
+        TrayItem::action("show", "Show Trae - Media Downloader"),
+        TrayItem::action("quit", "Quit"),
+    ])
+    .menu_on_primary_click(false);
 
-    // Resource 1 is the logo that build.rs embeds in the executable.
-    let image = Icon::from_resource(1, Some((32, 32))).map_err(|e| e.to_string())?;
-    let tray = TrayIconBuilder::new()
-        .with_menu(Box::new(menu))
-        .with_menu_on_left_click(false)
-        .with_icon(image)
-        .with_tooltip("Trae - Media Downloader")
-        .build()
-        .map_err(|e| e.to_string())?;
-
-    let (show_id, quit_id) = (show.id().clone(), quit.id().clone());
-    let menu_actions = actions.clone();
-    MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
-        let action = if event.id == show_id {
-            TrayAction::Show
-        } else if event.id == quit_id {
-            TrayAction::Quit
-        } else {
-            return;
-        };
-        let _ = menu_actions.try_send(action);
-    }));
-    TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
-        let restore = matches!(
-            event,
-            TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                ..
-            } | TrayIconEvent::DoubleClick {
-                button: MouseButton::Left,
-                ..
-            }
-        );
-        if restore {
+    let tray = rune::Tray::new(spec, move |event| match event {
+        TrayEvent::Activate { .. } => {
             let _ = actions.try_send(TrayAction::Show);
         }
-    }));
+        TrayEvent::Menu(id) => {
+            let action = match id.as_str() {
+                "show" => TrayAction::Show,
+                "quit" => TrayAction::Quit,
+                _ => return,
+            };
+            let _ = actions.try_send(action);
+        }
+        _ => {}
+    })
+    .map_err(|error| error.to_string())?;
     Ok(Tray(tray))
+}
+
+fn icon() -> Result<TrayIcon, String> {
+    TrayIcon::from_png(crate::logo::png(32)?).map_err(|error| error.to_string())
 }

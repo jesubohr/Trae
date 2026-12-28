@@ -204,10 +204,10 @@ impl Manager {
             if let Some(cancel) = inner.running.get(&id) {
                 // The worker thread records the final state.
                 cancel.cancel();
-            } else if let Some(job) = inner.jobs.iter_mut().find(|j| j.id == id) {
-                if job.state == State::Queued {
-                    job.state = State::Cancelled;
-                }
+            } else if let Some(job) = inner.jobs.iter_mut().find(|j| j.id == id)
+                && job.state == State::Queued
+            {
+                job.state = State::Cancelled;
             }
         });
     }
@@ -226,13 +226,13 @@ impl Manager {
             if duplicate {
                 return;
             }
-            if let Some(job) = inner.jobs.iter_mut().find(|j| j.id == id) {
-                if matches!(job.state, State::Failed | State::Cancelled) {
-                    job.state = State::Queued;
-                    job.error = None;
-                    job.progress = Progress::default();
-                    job.target = None;
-                }
+            if let Some(job) = inner.jobs.iter_mut().find(|j| j.id == id)
+                && matches!(job.state, State::Failed | State::Cancelled)
+            {
+                job.state = State::Queued;
+                job.error = None;
+                job.progress = Progress::default();
+                job.target = None;
             }
             self.pump(inner);
         });
@@ -364,8 +364,8 @@ fn plan_target(jobs: &[Job], index: usize) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Condvar;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     /// Fake runner. Each job waits until the test releases it.
     #[derive(Default)]
@@ -507,14 +507,16 @@ mod tests {
             f.manager.enqueue(entry("a"), MP3, dir.clone()),
             Err(EnqueueError::Duplicate)
         );
-        assert!(f
-            .manager
-            .enqueue(entry("a"), Format::Mp3 { kbps: 320 }, dir.clone())
-            .is_ok());
-        assert!(f
-            .manager
-            .enqueue(entry("a"), Format::Video { max_height: None }, dir)
-            .is_ok());
+        assert!(
+            f.manager
+                .enqueue(entry("a"), Format::Mp3 { kbps: 320 }, dir.clone())
+                .is_ok()
+        );
+        assert!(
+            f.manager
+                .enqueue(entry("a"), Format::Video { max_height: None }, dir)
+                .is_ok()
+        );
     }
 
     #[test]
