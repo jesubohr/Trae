@@ -30,6 +30,7 @@ Download `Trae-<version>-win64.zip` and unzip it anywhere. Run `Install-Tools.cm
 - Select one result or many. For a single video, Trae shows the video heights that exist.
 - MP3 at 128, 192 (default), 256 or 320 kbps, with cover art and tags. MP4 up to the height you choose.
 - Two downloads run at the same time. The rest wait in a queue that survives a restart.
+- Uses cookies from your browser so YouTube and other sites accept your session. Trae finds Firefox, Chrome, Edge or Brave; change the browser in the settings or turn cookies off there.
 - Closing the window hides it in the system tray and downloads continue. Quit from the tray menu.
 - Trae never overwrites a file. If `Name.mp3` exists, it writes `Name (1).mp3`.
 
@@ -48,7 +49,7 @@ Audio goes to your Windows Music folder and video to your Videos folder. Change 
 - For search results and playlists, the video choices are a maximum height. Trae downloads the best format at or below it.
 - A link to a playlist loads the first 50 entries.
 - Window position and size are not remembered, and there is no notification when a download ends.
-- Live streams and sites that need a login are not supported.
+- Live streams are not supported. Sites that need a login work only when your browser has the signed-in session and browser cookies are on.
 - If Trae or the PC stops during a download, a `.cadence-part-*` folder can stay in your destination folder. You can delete it.
 - The tray menu was not tested in the automated test session. Please report problems.
 

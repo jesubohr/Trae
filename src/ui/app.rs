@@ -9,6 +9,7 @@ use super::{
     segmented_control::SegmentedControl,
 };
 use crate::{
+    cookies,
     media::{Kind, MP3_BITRATES},
     queue::Manager,
     storage,
@@ -359,7 +360,7 @@ fn settings(s: &App) -> El {
                 ),
         );
     }
-    body.child(
+    body = body.child(
         Checkbox::<App>::new("pin", "Always on top", c.always_on_top)
             .on_toggle(|s| {
                 s.model.toggle_always_on_top();
@@ -368,6 +369,34 @@ fn settings(s: &App) -> El {
                 }
             })
             .build(t),
+    );
+    let labels: Vec<&str> = cookies::ALL.iter().map(|b| b.label()).collect();
+    let selected = cookies::ALL
+        .iter()
+        .position(|b| *b == c.cookies.browser)
+        .unwrap_or(0);
+    body.child(
+        col()
+            .w_full()
+            .gap(8.)
+            .child(
+                Checkbox::<App>::new(
+                    "browser-cookies",
+                    "Use browser cookies",
+                    c.cookies.enabled,
+                )
+                .help("Lets YouTube and other sites verify your signed-in session. Cookies stay on this PC.")
+                .on_toggle(|s| s.model.toggle_browser_cookies())
+                .build(t),
+            )
+            .child(
+                SegmentedControl::<App>::new("cookie-browser", "Browser for cookies", &labels, selected)
+                    .size(Size::Sm)
+                    .full()
+                    .disabled(!c.cookies.enabled)
+                    .on_change(|s, i| s.model.set_cookie_browser(cookies::ALL[i]))
+                    .build(t),
+            ),
     )
 }
 

@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 use url::Url;
 
+use crate::config::{Config, CookieSettings};
+use crate::cookies;
 use crate::media::{Entry, Format, Resolved};
 use crate::process::{self, Cancel};
 use crate::queue::{Job, Progress, Runner, Update};
@@ -55,15 +57,18 @@ fn os(args: &[&str]) -> Vec<OsString> {
 }
 
 /// Arguments that every yt-dlp call needs.
-fn common_args(tools: &Tools) -> Vec<OsString> {
+fn common_args(tools: &Tools, browser: Option<&str>) -> Vec<OsString> {
     let mut args = os(&["--ignore-config", "--no-playlist"]);
     args.push("--js-runtimes".into());
     args.push(format!("deno:{}", tools.deno.display()).into());
+    if let Some(browser) = browser {
+        args.extend(os(&["--cookies-from-browser", browser]));
+    }
     args
 }
 
-pub fn resolve_args(tools: &Tools, query: &Query) -> Vec<OsString> {
-    let mut args = common_args(tools);
+pub fn resolve_args(tools: &Tools, query: &Query, browser: Option<&str>) -> Vec<OsString> {
+    let mut args = common_args(tools, browser);
     args.extend(os(&["--no-warnings", "--flat-playlist", "-J"]));
     match query {
         Query::Url(url) => {
@@ -84,8 +89,13 @@ fn escape_template(text: &str) -> String {
 }
 
 /// Arguments for one download. yt-dlp writes all its files into `staging`.
-pub fn download_args(tools: &Tools, job: &Job, staging: &Path) -> Vec<OsString> {
-    let mut args = common_args(tools);
+pub fn download_args(
+    tools: &Tools,
+    job: &Job,
+    staging: &Path,
+    browser: Option<&str>,
+) -> Vec<OsString> {
+    let mut args = common_args(tools, browser);
     args.extend(os(&["--newline", "--no-mtime", "--ffmpeg-location"]));
     args.push(tools.ffmpeg_dir().into());
 
@@ -232,25 +242,76 @@ pub fn error_message(stderr: &[String]) -> String {
         .unwrap_or_else(|| "yt-dlp stopped without a message".to_string())
 }
 
-/// Resolves a URL or search text into entries. Blocks until yt-dlp ends.
-pub fn resolve(tools: &Tools, query: &Query, cancel: &Cancel) -> Result<Resolved, String> {
-    let cmd = process::command(&tools.ytdlp, &resolve_args(tools, query));
-    let mut json = String::new();
-    let finished = process::run(cmd, cancel, |line| {
-        // The JSON is a single line. Other lines are not part of it.
-        if line.starts_with('{') {
-            json = line.to_string();
-        }
+/// True when yt-dlp could not read cookies from the browser.
+fn cookie_extraction_failed(stderr: &[String]) -> bool {
+    stderr.iter().any(|line| {
+        let line = line.to_ascii_lowercase();
+        line.starts_with("error")
+            && line.contains("cookie")
+            && (line.contains("database")
+                || line.contains("failed")
+                || line.contains("could not")
+                || line.contains("unable")
+                || line.contains("not supported"))
     })
-    .map_err(|e| format!("Could not start yt-dlp: {e}"))?;
+}
 
-    if cancel.is_cancelled() {
-        return Err("Cancelled".to_string());
+/// True when the site asked yt-dlp for a signed-in session.
+fn needs_authentication(stderr: &[String]) -> bool {
+    stderr.iter().any(|line| {
+        let line = line.to_ascii_lowercase();
+        line.starts_with("error")
+            && (line.contains("sign in")
+                || line.contains("--cookies")
+                || line.contains("login required"))
+    })
+}
+
+/// Decides whether the next attempt can do better. A failed extraction moves
+/// on to the next browser or to no cookies. A sign-in error only moves on to
+/// another browser, because cookies are missing or belong to the wrong account.
+fn should_retry(stderr: &[String], has_next: bool, next_browser: Option<&str>) -> bool {
+    if cookie_extraction_failed(stderr) {
+        return has_next;
     }
-    if !finished.success || json.is_empty() {
-        return Err(error_message(&finished.stderr));
+    needs_authentication(stderr) && next_browser.is_some()
+}
+
+/// Resolves a URL or search text into entries. Blocks until yt-dlp ends.
+pub fn resolve(
+    tools: &Tools,
+    query: &Query,
+    cookies: CookieSettings,
+    cancel: &Cancel,
+) -> Result<Resolved, String> {
+    let attempts = cookies::attempts(cookies.enabled, cookies.browser);
+    let mut last_error = String::new();
+    for (index, browser) in attempts.iter().enumerate() {
+        let cmd = process::command(&tools.ytdlp, &resolve_args(tools, query, *browser));
+        let mut json = String::new();
+        let finished = process::run(cmd, cancel, |line| {
+            // The JSON is a single line. Other lines are not part of it.
+            if line.starts_with('{') {
+                json = line.to_string();
+            }
+        })
+        .map_err(|e| format!("Could not start yt-dlp: {e}"))?;
+
+        if cancel.is_cancelled() {
+            return Err("Cancelled".to_string());
+        }
+        if finished.success && !json.is_empty() {
+            return parse_resolved(&json);
+        }
+        let message = error_message(&finished.stderr);
+        let next = attempts.get(index + 1).copied();
+        if !finished.success && should_retry(&finished.stderr, next.is_some(), next.flatten()) {
+            last_error = message;
+            continue;
+        }
+        return Err(message);
     }
-    parse_resolved(&json)
+    Err(last_error)
 }
 
 /// Runs queue jobs with yt-dlp. Tools are located for every run, so a fresh
@@ -268,7 +329,8 @@ impl Runner for YtDlpRunner {
             let names: Vec<&str> = missing.iter().map(|t| t.name()).collect();
             format!("Missing {}. Run scripts\\setup-deps.ps1.", names.join(", "))
         })?;
-        download(&tools, job, cancel, report)
+        let cookies = Config::load().cookies;
+        download(&tools, job, cookies, cancel, report)
     }
 }
 
@@ -368,31 +430,46 @@ impl ProgressTracker {
 pub fn download(
     tools: &Tools,
     job: &Job,
+    cookies: CookieSettings,
     cancel: &Cancel,
     report: &mut dyn FnMut(Update),
 ) -> Result<PathBuf, String> {
     let target = job.target.clone().ok_or("No target file was planned")?;
+    let attempts = cookies::attempts(cookies.enabled, cookies.browser);
     staged_download(&target, |staging| {
-        let cmd = process::command(&tools.ytdlp, &download_args(tools, job, staging));
-        let mut tracker = ProgressTracker::default();
-        let mut reported_file = None;
-        let result = process::run(cmd, cancel, |text| match parse_line(text) {
-            line @ Line::Downloading { .. } => {
-                if let Some(progress) = tracker.update(&line) {
-                    report(Update::Downloading(progress));
+        let mut last_error = String::new();
+        for (index, browser) in attempts.iter().enumerate() {
+            let args = download_args(tools, job, staging, *browser);
+            let cmd = process::command(&tools.ytdlp, &args);
+            let mut tracker = ProgressTracker::default();
+            let mut reported_file = None;
+            let result = process::run(cmd, cancel, |text| match parse_line(text) {
+                line @ Line::Downloading { .. } => {
+                    if let Some(progress) = tracker.update(&line) {
+                        report(Update::Downloading(progress));
+                    }
                 }
-            }
-            Line::Converting => report(Update::Converting),
-            Line::File(path) => reported_file = Some(PathBuf::from(path)),
-            Line::Other => {}
-        });
+                Line::Converting => report(Update::Converting),
+                Line::File(path) => reported_file = Some(PathBuf::from(path)),
+                Line::Other => {}
+            });
 
-        match result {
-            Ok(_) if cancel.is_cancelled() => Err("Cancelled".to_string()),
-            Ok(finished) if finished.success => Ok(reported_file),
-            Ok(finished) => Err(error_message(&finished.stderr)),
-            Err(e) => Err(format!("Could not start yt-dlp: {e}")),
+            match result {
+                Ok(_) if cancel.is_cancelled() => return Err("Cancelled".to_string()),
+                Ok(finished) if finished.success => return Ok(reported_file),
+                Ok(finished) => {
+                    let message = error_message(&finished.stderr);
+                    let next = attempts.get(index + 1).copied();
+                    if should_retry(&finished.stderr, next.is_some(), next.flatten()) {
+                        last_error = message;
+                        continue;
+                    }
+                    return Err(message);
+                }
+                Err(e) => return Err(format!("Could not start yt-dlp: {e}")),
+            }
         }
+        Err(last_error)
     })
 }
 
@@ -490,7 +567,11 @@ mod tests {
 
     #[test]
     fn search_is_flat_and_limited_to_fifteen() {
-        let args = strings(&resolve_args(&tools(), &Query::Search("-x evil".into())));
+        let args = strings(&resolve_args(
+            &tools(),
+            &Query::Search("-x evil".into()),
+            None,
+        ));
         let query_index = args.iter().position(|a| a == "ytsearch15:-x evil").unwrap();
         // The query comes after "--" and stays one argument.
         assert_eq!(args[query_index - 1], "--");
@@ -504,6 +585,7 @@ mod tests {
             &tools(),
             &job(Format::Mp3 { kbps: 256 }),
             Path::new("D:\\100% Music\\.cadence-part-1-0"),
+            None,
         ));
         let pair = |a: &str, b: &str| args.windows(2).any(|w| w[0] == a && w[1] == b);
         assert!(pair("--audio-quality", "256K"));
@@ -525,6 +607,7 @@ mod tests {
                 max_height: Some(720),
             }),
             Path::new("D:\\Videos\\.cadence-part-1-0"),
+            None,
         ));
         assert!(capped.contains(&"bv*[height<=720]+ba/b[height<=720]".to_string()));
         assert!(capped.contains(&"mp4".to_string()));
@@ -533,8 +616,57 @@ mod tests {
             &tools(),
             &job(Format::Video { max_height: None }),
             Path::new("D:\\Videos\\.cadence-part-1-0"),
+            None,
         ));
         assert!(best.contains(&"bv*+ba/b".to_string()));
+    }
+
+    #[test]
+    fn browser_cookies_are_passed_to_yt_dlp() {
+        let pair =
+            |args: &[String], a: &str, b: &str| args.windows(2).any(|w| w[0] == a && w[1] == b);
+
+        let resolved = strings(&resolve_args(
+            &tools(),
+            &Query::Url("https://example.com/watch?v=abc".into()),
+            Some("firefox"),
+        ));
+        assert!(pair(&resolved, "--cookies-from-browser", "firefox"));
+
+        let download = strings(&download_args(
+            &tools(),
+            &job(Format::Mp3 { kbps: 192 }),
+            Path::new("D:\\Music\\.cadence-part-1-0"),
+            Some("edge"),
+        ));
+        assert!(pair(&download, "--cookies-from-browser", "edge"));
+
+        let plain = strings(&resolve_args(&tools(), &Query::Search("song".into()), None));
+        assert!(!plain.contains(&"--cookies-from-browser".to_string()));
+    }
+
+    #[test]
+    fn retries_when_cookies_fail_or_sign_in_is_needed() {
+        let copy_failed = vec![
+            "ERROR: Could not copy Chrome cookie database. See https://github.com/yt-dlp/yt-dlp/issues/7271 for more info"
+                .to_string(),
+        ];
+        assert!(cookie_extraction_failed(&copy_failed));
+        assert!(should_retry(&copy_failed, true, None));
+        assert!(!should_retry(&copy_failed, false, None));
+
+        let sign_in = vec![
+            "ERROR: [youtube] abc: Sign in to confirm you're not a bot. Use --cookies-from-browser or --cookies for the authentication."
+                .to_string(),
+        ];
+        assert!(!cookie_extraction_failed(&sign_in));
+        assert!(needs_authentication(&sign_in));
+        assert!(should_retry(&sign_in, true, Some("chrome")));
+        // Without cookies left to try, a second attempt cannot help.
+        assert!(!should_retry(&sign_in, true, None));
+
+        let other = vec!["ERROR: [youtube] abc: Video unavailable".to_string()];
+        assert!(!should_retry(&other, true, Some("chrome")));
     }
 
     const SEARCH_JSON: &str = r#"{"_type":"playlist","entries":[

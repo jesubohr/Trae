@@ -7,6 +7,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::config::Config;
+use crate::cookies::CookieBrowser;
 use crate::media::{DEFAULT_HEIGHTS, Entry, Format, Kind, Resolved};
 use crate::process::Cancel;
 use crate::queue::{EnqueueError, Job, Manager};
@@ -190,9 +191,10 @@ impl Model {
         self.tab = Tab::Results;
         self.settings_open = false;
 
+        let cookies = self.config.cookies;
         let tx = self.events_tx.clone();
         thread::spawn(move || {
-            let result = ytdlp::resolve(&tools, &query, &cancel);
+            let result = ytdlp::resolve(&tools, &query, cookies, &cancel);
             let _ = tx.try_send(Event::Resolved { seq, result });
         });
     }
@@ -279,6 +281,16 @@ impl Model {
 
     pub fn toggle_always_on_top(&mut self) {
         self.config.always_on_top = !self.config.always_on_top;
+        self.save_config();
+    }
+
+    pub fn toggle_browser_cookies(&mut self) {
+        self.config.cookies.enabled = !self.config.cookies.enabled;
+        self.save_config();
+    }
+
+    pub fn set_cookie_browser(&mut self, browser: CookieBrowser) {
+        self.config.cookies.browser = browser;
         self.save_config();
     }
 

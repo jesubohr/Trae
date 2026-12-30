@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
 mod config;
+mod cookies;
 mod logo;
 mod media;
 mod paths;

@@ -62,7 +62,7 @@ cargo test
 cargo test -- --ignored   # needs network: downloads one thumbnail
 ```
 
-The tests cover Rune navigation, background notifications, stale search results, URL and search handling, yt-dlp arguments, JSON and progress parsing, file names and collisions, work folders (same-title MP3 and MP4 jobs, cancel, unrelated files with the same name prefix, files that appear during a download, parallel publishes to one name), tool lookup, config and queue persistence, the scheduler (two at a time, cancel, retry, duplicates), pipe draining with large output, and killing a process tree. The scheduler tests use a fake runner, so they need no network.
+The tests cover Rune navigation, background notifications, stale search results, URL and search handling, yt-dlp arguments, browser cookie detection and retry rules, JSON and progress parsing, file names and collisions, work folders (same-title MP3 and MP4 jobs, cancel, unrelated files with the same name prefix, files that appear during a download, parallel publishes to one name), tool lookup, config and queue persistence, the scheduler (two at a time, cancel, retry, duplicates), pipe draining with large output, and killing a process tree. The scheduler tests use a fake runner, so they need no network.
 
 The `CI` workflow runs the first three commands on every push to `main` and on every pull request.
 
@@ -113,6 +113,7 @@ src/
   ui/            Rune views, downloader state, event inbox and rune-ui components
   queue.rs       job model, scheduler (2 parallel), cancel, retry, persistence
   ytdlp.rs       yt-dlp arguments, JSON and progress parsing, download runner
+  cookies.rs     browser cookie settings, detection and attempt order
   staging.rs     per-job work folders and the move that never replaces a file
   process.rs     child process runner: no shell, drained pipes, job object kill
   tools.rs       tool lookup and missing-tool report
@@ -128,6 +129,8 @@ src/
 
 **Progress.** yt-dlp prints structured lines (`--progress-template` with `%(progress)j`). Trae maps the byte counts of each stream to one steady bar. States are Queued, Downloading, Converting (any post-processing step such as audio extraction or merging), Completed, Failed and Cancelled. Failures show the last `ERROR` line from yt-dlp. A cancelled or failed job deletes its own work folder and nothing else.
 
+**Cookies.** Every resolve and download call can pass `--cookies-from-browser` to yt-dlp. The setting is on by default with `Auto`, which checks for Firefox, Chrome, Edge and Brave cookie databases and tries them in that order. Firefox comes first because yt-dlp can read its database while the browser runs. A failed extraction moves to the next browser and finally to a call without cookies, so a locked or missing database never stops the app. A sign-in error moves to the next browser only. Cookies are read on this PC and passed only to yt-dlp.
+
 **File names.** The target path is chosen when a job starts, after sanitizing the title for Windows and checking the disk and the other running jobs.
 
 **Work folders.** Each job runs yt-dlp in its own new folder, `.cadence-part-<process>-<number>`, inside the destination folder. All yt-dlp files go there: partial streams, thumbnails and the converted result. Two jobs with the same title, such as an MP3 and an MP4, never share a file. When yt-dlp succeeds, Trae moves the result to the target path with `MoveFileExW` and no replace flag. If a file with that name exists, or appears while the job runs, Trae writes `Name (1).mp3` and so on. It never overwrites a file. Then Trae deletes the work folder. Success, failure and cancel all delete only that folder, and no file outside it is touched. The work folder is on the same volume as the result, so the move is a rename.
@@ -140,6 +143,6 @@ Stored in `%LOCALAPPDATA%\Cadence`. Set `CADENCE_DATA_DIR` to change the locatio
 
 | File | Content |
 | --- | --- |
-| `config.json` | Folders, last kind and quality, always on top |
+| `config.json` | Folders, last kind and quality, always on top, browser cookie settings |
 | `queue.json` | The queue. A job that was running when the app stopped starts again on the next launch |
 | `thumbs\` | Thumbnail cache. Files older than 14 days are deleted at start |

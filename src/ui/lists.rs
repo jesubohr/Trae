@@ -72,13 +72,40 @@ fn busy(t: &Theme) -> El {
 }
 
 fn failed(t: &Theme, message: &str) -> El {
-    centered(
-        text(message.to_owned())
-            .font(t.ty.base)
-            .color(t.c.danger.fg)
-            .wrap()
-            .max_w(360.0),
-    )
+    let needs_sign_in = message.to_ascii_lowercase().contains("cookies")
+        || message.to_ascii_lowercase().contains("sign in");
+    let title = if needs_sign_in {
+        "The service requires sign-in verification"
+    } else {
+        "The request failed"
+    };
+    col()
+        .key("results-status")
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .min_h(0.0)
+        .px(24.0)
+        .py(24.0)
+        .gap(12.0)
+        .scroll(ScrollSpec::default())
+        .child(
+            text(title)
+                .font(t.ty.md)
+                .color(t.c.danger.fg)
+                .wrap()
+                .w_full()
+                .min_w(0.0),
+        )
+        .child(
+            text(message.to_owned())
+                .font(t.ty.base)
+                .color(t.ink_muted())
+                .wrap()
+                .w_full()
+                .min_w(0.0),
+        )
 }
 
 fn centered(body: El) -> El {
@@ -337,7 +364,8 @@ fn queue_row(s: &App, job: &Job, scale: f32) -> El {
             text(status)
                 .font(t.ty.sm)
                 .color(color)
-                .truncate()
+                .wrap()
+                .w_full()
                 .min_w(0.0),
         );
     if matches!(job.state, State::Downloading | State::Converting) {

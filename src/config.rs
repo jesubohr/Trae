@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::cookies::CookieBrowser;
 use crate::media::{DEFAULT_MP3_KBPS, Kind};
 use crate::storage;
 
@@ -17,6 +18,23 @@ pub struct Config {
     /// `None` means the best available height.
     pub video_height: Option<u32>,
     pub always_on_top: bool,
+    pub cookies: CookieSettings,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CookieSettings {
+    pub enabled: bool,
+    pub browser: CookieBrowser,
+}
+
+impl Default for CookieSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            browser: CookieBrowser::Auto,
+        }
+    }
 }
 
 impl Default for Config {
@@ -29,6 +47,7 @@ impl Default for Config {
             mp3_kbps: DEFAULT_MP3_KBPS,
             video_height: None,
             always_on_top: false,
+            cookies: CookieSettings::default(),
         }
     }
 }
@@ -74,5 +93,21 @@ mod tests {
         let config: Config = serde_json::from_str(r#"{"mp3_kbps":320}"#).unwrap();
         assert_eq!(config.mp3_kbps, 320);
         assert_eq!(config.kind, Kind::Audio);
+        assert!(config.cookies.enabled);
+        assert_eq!(config.cookies.browser, CookieBrowser::Auto);
+    }
+
+    #[test]
+    fn cookie_settings_round_trip() {
+        let mut config = Config::default();
+        config.cookies.enabled = true;
+        config.cookies.browser = CookieBrowser::Firefox;
+        let json = serde_json::to_string(&config).unwrap();
+        let loaded: Config = serde_json::from_str(&json).unwrap();
+        assert_eq!(loaded.cookies, config.cookies);
+
+        let partial: Config = serde_json::from_str(r#"{"cookies":{"browser":"Edge"}}"#).unwrap();
+        assert!(partial.cookies.enabled);
+        assert_eq!(partial.cookies.browser, CookieBrowser::Edge);
     }
 }
